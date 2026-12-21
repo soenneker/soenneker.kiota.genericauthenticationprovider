@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,9 +15,26 @@ public sealed class GenericAuthenticationProviderTests : HostedUnitTest
     }
 
     [Test]
-    public void Default()
+    public async ValueTask Repeated_authentication_replaces_stale_headers_and_keeps_original_hosts(CancellationToken cancellationToken)
     {
+        string[] hosts = ["api.example.com"];
+        var headers = new Dictionary<string, string> { ["authorization"] = "override" };
+        var provider = new GenericAuthenticationProvider(headerValue: "initial", additionalHeaders: headers, allowedHosts: hosts);
+        headers["authorization"] = "changed";
+        hosts[0] = "other.example.com";
+        var request = new RequestInformation { URI = new System.Uri("https://api.example.com/path") };
+        request.Headers.Add("Authorization", "stale");
 
+        await provider.AuthenticateRequestAsync(request, cancellationToken: cancellationToken);
+        await provider.AuthenticateRequestAsync(request, cancellationToken: cancellationToken);
+        string[] values = request.Headers["Authorization"].ToArray();
+        await Assert.That(values.Length).IsEqualTo(2);
+        await Assert.That(values.Contains("initial")).IsTrue();
+        await Assert.That(values.Contains("override")).IsTrue();
+
+        request.URI = new System.Uri("https://other.example.com/path");
+        await provider.AuthenticateRequestAsync(request, cancellationToken: cancellationToken);
+        await Assert.That(request.Headers.ContainsKey("Authorization")).IsFalse();
     }
 
     [Test]

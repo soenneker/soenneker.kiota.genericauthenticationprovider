@@ -11,8 +11,8 @@ namespace Soenneker.Kiota.GenericAuthenticationProvider;
 public sealed class GenericAuthenticationProvider : IAuthenticationProvider
 {
     private readonly string _headerName;
-    private readonly (string Name, IEnumerable<string> Values)[] _additionalHeaders;
-    private readonly IEnumerable<string> _headerValue;
+    private readonly (string Name, string Value)[] _additionalHeaders;
+    private readonly string _headerValue;
     private readonly AllowedHostsValidator? _allowedHostsValidator;
     private readonly bool _allowInsecureHttp;
     private string? _pinnedHost;
@@ -21,15 +21,17 @@ public sealed class GenericAuthenticationProvider : IAuthenticationProvider
         Dictionary<string, string>? additionalHeaders = null, IEnumerable<string>? allowedHosts = null, bool allowInsecureHttp = false)
     {
         _headerName = headerName;
-        _additionalHeaders = additionalHeaders is { Count: > 0 } ? new (string, IEnumerable<string>)[additionalHeaders.Count] : [];
+        _additionalHeaders = additionalHeaders is { Count: > 0 } ? new (string, string)[additionalHeaders.Count] : [];
         if (additionalHeaders != null)
         {
             int i = 0;
             foreach ((string name, string value) in additionalHeaders)
-                _additionalHeaders[i++] = (name, [value]);
+                _additionalHeaders[i++] = (name, value);
         }
-        _headerValue = [headerValue];
-        string[] hosts = allowedHosts?.Where(static host => !string.IsNullOrWhiteSpace(host)).ToArray() ?? [];
+        _headerValue = headerValue;
+        string[] hosts = allowedHosts is string[] single && single is [string onlyHost] && !string.IsNullOrWhiteSpace(onlyHost)
+            ? [onlyHost]
+            : allowedHosts?.Where(static host => !string.IsNullOrWhiteSpace(host)).ToArray() ?? [];
         _allowedHostsValidator = hosts.Length == 0 ? null : new AllowedHostsValidator(hosts);
         _allowInsecureHttp = allowInsecureHttp;
     }
@@ -55,10 +57,13 @@ public sealed class GenericAuthenticationProvider : IAuthenticationProvider
         if (!transportAllowed || !IsHostAllowed(uri))
             return Task.CompletedTask;
 
-        request.Headers[_headerName] = _headerValue;
+        request.Headers.TryAdd(_headerName, _headerValue);
 
         foreach (var header in _additionalHeaders)
-            request.Headers[header.Name] = header.Values;
+        {
+            if (!request.Headers.TryAdd(header.Name, header.Value))
+                request.Headers[header.Name] = [header.Value];
+        }
 
         return Task.CompletedTask;
     }
