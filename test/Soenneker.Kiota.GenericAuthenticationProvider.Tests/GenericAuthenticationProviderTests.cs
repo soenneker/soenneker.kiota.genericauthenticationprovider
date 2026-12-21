@@ -15,6 +15,22 @@ public sealed class GenericAuthenticationProviderTests : HostedUnitTest
     }
 
     [Test]
+    public async ValueTask Filtered_host_array_is_independent_of_the_caller(CancellationToken cancellationToken)
+    {
+        string[] hosts = ["api.example.com", " ", "files.example.com"];
+        var provider = new GenericAuthenticationProvider(headerValue: "test", allowedHosts: hosts);
+        hosts[2] = "other.example.com";
+        var request = new RequestInformation { URI = new System.Uri("https://files.example.com") };
+
+        await provider.AuthenticateRequestAsync(request, cancellationToken: cancellationToken);
+        await Assert.That(request.Headers.ContainsKey("Authorization")).IsTrue();
+
+        request.URI = new System.Uri("https://other.example.com");
+        await provider.AuthenticateRequestAsync(request, cancellationToken: cancellationToken);
+        await Assert.That(request.Headers.ContainsKey("Authorization")).IsFalse();
+    }
+
+    [Test]
     public async ValueTask Repeated_authentication_replaces_stale_headers_and_keeps_original_hosts(CancellationToken cancellationToken)
     {
         string[] hosts = ["api.example.com"];
