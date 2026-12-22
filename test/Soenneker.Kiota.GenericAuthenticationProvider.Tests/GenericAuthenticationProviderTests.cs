@@ -15,9 +15,12 @@ public sealed class GenericAuthenticationProviderTests : HostedUnitTest
     }
 
     [Test]
-    public async ValueTask Filtered_host_array_is_independent_of_the_caller(CancellationToken cancellationToken)
+    [Arguments(false)]
+    [Arguments(true)]
+    public async ValueTask Filtered_hosts_are_independent_of_the_caller(bool useList, CancellationToken cancellationToken)
     {
-        string[] hosts = ["api.example.com", " ", "files.example.com"];
+        string[] array = ["api.example.com", " ", "files.example.com"];
+        IList<string> hosts = useList ? new List<string>(array) : array;
         var provider = new GenericAuthenticationProvider(headerValue: "test", allowedHosts: hosts);
         hosts[2] = "other.example.com";
         var request = new RequestInformation { URI = new System.Uri("https://files.example.com") };
