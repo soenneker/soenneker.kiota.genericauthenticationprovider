@@ -3,7 +3,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System;
 using System.Linq;
-using System.Runtime.InteropServices;
 using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Abstractions.Authentication;
 
@@ -30,39 +29,11 @@ public sealed class GenericAuthenticationProvider : IAuthenticationProvider
                 _additionalHeaders[i++] = (name, value);
         }
         _headerValue = headerValue;
-        string[] hosts = allowedHosts switch
-        {
-            null => [],
-            string[] array => CopyHosts(array),
-            List<string> list when list.GetType() == typeof(List<string>) => CopyHosts(CollectionsMarshal.AsSpan(list)),
-            _ => allowedHosts.Where(static host => !string.IsNullOrWhiteSpace(host)).ToArray()
-        };
+        string[] hosts = allowedHosts is string[] single && single is [string onlyHost] && !string.IsNullOrWhiteSpace(onlyHost)
+            ? [onlyHost]
+            : allowedHosts?.Where(static host => !string.IsNullOrWhiteSpace(host)).ToArray() ?? [];
         _allowedHostsValidator = hosts.Length == 0 ? null : new AllowedHostsValidator(hosts);
         _allowInsecureHttp = allowInsecureHttp;
-    }
-
-    private static string[] CopyHosts(ReadOnlySpan<string> hosts)
-    {
-        if (hosts.IsEmpty) return [];
-        if (hosts is [var onlyHost])
-            return string.IsNullOrWhiteSpace(onlyHost) ? [] : [onlyHost];
-
-        int count = 0;
-        foreach (string host in hosts)
-            if (!string.IsNullOrWhiteSpace(host))
-                count++;
-
-        if (count == hosts.Length)
-            return hosts.ToArray();
-        if (count == 0)
-            return [];
-
-        var copy = new string[count];
-        int index = 0;
-        foreach (string host in hosts)
-            if (!string.IsNullOrWhiteSpace(host))
-                copy[index++] = host;
-        return copy;
     }
 
     /// <summary>
